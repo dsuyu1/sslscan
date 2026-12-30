@@ -27,6 +27,7 @@ class CertificateNamesTest(unittest.TestCase):
             ("/CN=first+CN=second", "/CN=issuer", "/CN=first+CN=second", "issuer"),
             ("/CN=shared/CN=leaf", "/CN=shared/CN=issuer",
              "/CN=shared/CN=leaf", "/CN=shared/CN=issuer"),
+            ("/CN=leaf", "/O=R&D/CN=<ca>", "leaf", "<ca>"),
         ]
         for subject, issuer, expected_subject, expected_issuer in cases:
             with self.subTest(subject=subject, issuer=issuer), tempfile.TemporaryDirectory() as tmp:
@@ -47,7 +48,8 @@ class CertificateNamesTest(unittest.TestCase):
                     port = sock.getsockname()[1]
                 server = subprocess.Popen(
                     ["openssl", "s_server", "-accept", f"127.0.0.1:{port}", "-key",
-                     str(root / "leaf.key"), "-cert", str(root / "leaf.pem"), "-quiet"],
+                     str(root / "leaf.key"), "-cert", str(root / "leaf.pem"), "-quiet",
+                     "-verify", "1", "-CAfile", str(root / "ca.pem")],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 try:
                     for _ in range(100):
@@ -64,10 +66,13 @@ class CertificateNamesTest(unittest.TestCase):
                     result = subprocess.run(
                         [str(scanner), "--no-colour", "--tls12", "--no-ciphersuites",
                          "--no-groups", "--no-heartbleed", "--no-compression", "--no-fallback",
-                         "--no-renegotiation", f"--xml={report}", f"127.0.0.1:{port}"],
+                         "--no-renegotiation", "--show-client-cas", f"--xml={report}",
+                         f"127.0.0.1:{port}"],
                         capture_output=True, text=True, timeout=30)
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    cert = ET.parse(report).find(".//certificate[@type='short']")
+                    xml = ET.parse(report)
+                    self.assertEqual([ca.text.strip() for ca in xml.findall(".//ca")], [issuer])
+                    cert = xml.find(".//certificate[@type='short']")
                     self.assertIsNotNone(cert, result.stdout)
                     self.assertEqual(cert.findtext("subject"), expected_subject)
                     self.assertEqual(cert.findtext("issuer"), expected_issuer)

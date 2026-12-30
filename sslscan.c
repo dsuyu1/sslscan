@@ -3292,7 +3292,7 @@ int showTrustedCAs(struct sslCheckOptions *options)
                                     if (options->xmlOutput)
                                     {
                                         printf_xml("  <ca>\n");
-                                        BIO_printf(fileBIO, "%s", buffer);
+                                        BIO_printf(fileBIO, "<![CDATA[%s]]>", buffer);
                                         BIO_printf(fileBIO, "\n");
                                         printf_xml("  </ca>\n");
                                     }
